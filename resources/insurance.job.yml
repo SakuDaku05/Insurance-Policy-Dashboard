@@ -1,0 +1,23 @@
+resources:
+  jobs:
+    insurance_dwh_refresh:
+      name: insurance-policy-dwh-refresh-${bundle.target}
+      description: Incremental refresh of the insurance warehouse (bronze -> silver -> gold + reconciliation)
+
+      # STANDARD: batch ETL with no stated deadline, cheaper than performance-optimized.
+      performance_target: STANDARD
+
+      tags:
+        aidevkit_project: ai-dev-kit
+
+      # Event-driven refresh: run when a new file lands in the S3 landing zone.
+      trigger:
+        pause_status: UNPAUSED
+        file_arrival:
+          url: s3://practice-set-1/
+
+      tasks:
+        - task_key: refresh_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.insurance_dwh.id}
+            full_refresh: false

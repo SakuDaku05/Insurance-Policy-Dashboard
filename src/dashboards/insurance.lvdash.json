@@ -1,0 +1,1226 @@
+{
+  "datasets": [
+    {
+      "name": "ds_policies",
+      "displayName": "Policies (current)",
+      "queryLines": [
+        "SELECT f.policy_id, f.customer_id, c.region, c.state, c.customer_segment, t.policy_type,\n",
+        "       f.policy_status, f.late_payment_category, f.missed_payment_flag,\n",
+        "       CASE WHEN f.policy_status = 'Active' THEN 1 ELSE 0 END AS is_active,\n",
+        "       f.last_premium_paid_gap_days, f.premium_paid_till_date, f.total_policy_amt,\n",
+        "       f.total_premium_paid_pct / 100.0 AS total_premium_paid_ratio,\n",
+        "       f.age_at_policy_issuance, c.customer_tenure_years\n",
+        "FROM fact_policy_premium f\n",
+        "LEFT JOIN dim_customer c ON f.customer_key = c.customer_key\n",
+        "LEFT JOIN dim_policy_type t ON f.policy_type_key = t.policy_type_id\n",
+        "WHERE f.is_current"
+      ]
+    },
+    {
+      "name": "ds_customers",
+      "displayName": "Customers with missed payments",
+      "queryLines": [
+        "SELECT customer_id, customer_name, region, state, customer_segment, policy_count,\n",
+        "       missed_payments_count, severely_late_count, moderately_late_count,\n",
+        "       last_premium_paid_gap_days, total_premium_paid_pct / 100.0 AS paid_ratio\n",
+        "FROM gold_customer_summary\n",
+        "WHERE missed_payments_count > 0\n",
+        "ORDER BY missed_payments_count DESC, severely_late_count DESC, customer_id\n",
+        "LIMIT 25"
+      ]
+    },
+    {
+      "name": "ds_recon",
+      "displayName": "Day-over-day reconciliation",
+      "queryLines": [
+        "SELECT batch_day, regexp_extract(source_file, '[^/]+$', 0) AS source_file,\n",
+        "       rows_read, rows_valid, rows_quarantined, rows_cleansed,\n",
+        "       new_records, updated_records, corrected_records, unchanged_records, duplicate_records,\n",
+        "       master_data_changes, payment_changes, accounted_for\n",
+        "FROM gold_recon_daily\n",
+        "ORDER BY batch_day, source_file"
+      ]
+    },
+    {
+      "name": "ds_checks",
+      "displayName": "Control totals",
+      "queryLines": [
+        "SELECT check_name, expected, actual, status FROM gold_recon_checks ORDER BY check_name"
+      ]
+    },
+    {
+      "name": "ds_quarantine",
+      "displayName": "Quarantined rows",
+      "queryLines": [
+        "SELECT _batch_day AS batch_day, customer_id, policy_id, quarantine_reason\n",
+        "FROM silver_quarantine\n",
+        "ORDER BY batch_day, customer_id"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "insights",
+      "displayName": "Policy and payment insights",
+      "layout": [
+        {
+          "widget": {
+            "name": "header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Insurance Policy Warehouse - Customer, Payment and Policy Insights\n",
+                "\n",
+                "Current state of every policy account, built from the bronze/silver/gold pipeline. Filters on the Filters page apply to every chart. Reconciliation and data-quality results are on the second page."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-policies",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_policies",
+                  "fields": [
+                    {
+                      "name": "count(policy_id)",
+                      "expression": "COUNT(`policy_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "count(policy_id)",
+                  "displayName": "Policies",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Policies",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-active",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_policies",
+                  "fields": [
+                    {
+                      "name": "avg(is_active)",
+                      "expression": "AVG(`is_active`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(is_active)",
+                  "displayName": "Active share",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Active policies",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-missed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_policies",
+                  "fields": [
+                    {
+                      "name": "sum(missed_payment_flag)",
+                      "expression": "SUM(`missed_payment_flag`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(missed_payment_flag)",
+                  "displayName": "Missed",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Missed payments",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-paid",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_policies",
+                  "fields": [
+                    {
+                      "name": "sum(premium_paid_till_date)",
+                      "expression": "SUM(`premium_paid_till_date`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(premium_paid_till_date)",
+                  "displayName": "Paid",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Premium paid to date",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "status-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_policies",
+                  "fields": [
+                    {
+                      "name": "policy_status",
+                      "expression": "`policy_status`"
+                    },
+                    {
+                      "name": "count(policy_id)",
+                      "expression": "COUNT(`policy_id`)"
+                    },
+                    {
+                      "name": "policy_status",
+                      "expression": "`policy_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "policy_status",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Active",
+                        "Lapsed",
+                        "Expired"
+                      ]
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "count(policy_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Policies"
+                },
+                "color": {
+                  "fieldName": "policy_status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Active",
+                        "color": "#99DDB4"
+                      },
+                      {
+                        "value": "Lapsed",
+                        "color": "#FF7E5C"
+                      },
+                      {
+                        "value": "Expired",
+                        "color": "#4E5185"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": "Policy status",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "late-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_policies",
+                  "fields": [
+                    {
+                      "name": "late_payment_category",
+                      "expression": "`late_payment_category`"
+                    },
+                    {
+                      "name": "count(policy_id)",
+                      "expression": "COUNT(`policy_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "late_payment_category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "On Time",
+                        "Slightly Late",
+                        "Moderately Late",
+                        "Severely Late",
+                        "Missed",
+                        "Not Yet Due"
+                      ]
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "count(policy_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Policies"
+                }
+              },
+              "frame": {
+                "title": "Payment timeliness",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 5,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "type-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_policies",
+                  "fields": [
+                    {
+                      "name": "policy_type",
+                      "expression": "`policy_type`"
+                    },
+                    {
+                      "name": "count(policy_id)",
+                      "expression": "COUNT(`policy_id`)"
+                    },
+                    {
+                      "name": "policy_status",
+                      "expression": "`policy_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "policy_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "count(policy_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Policies"
+                },
+                "color": {
+                  "fieldName": "policy_status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Active",
+                        "color": "#99DDB4"
+                      },
+                      {
+                        "value": "Lapsed",
+                        "color": "#FF7E5C"
+                      },
+                      {
+                        "value": "Expired",
+                        "color": "#4E5185"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": "Policy type by status",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 5,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "at-risk",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_customers",
+                  "fields": [
+                    {
+                      "name": "customer_id",
+                      "expression": "`customer_id`"
+                    },
+                    {
+                      "name": "customer_name",
+                      "expression": "`customer_name`"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "state",
+                      "expression": "`state`"
+                    },
+                    {
+                      "name": "policy_count",
+                      "expression": "`policy_count`"
+                    },
+                    {
+                      "name": "missed_payments_count",
+                      "expression": "`missed_payments_count`"
+                    },
+                    {
+                      "name": "severely_late_count",
+                      "expression": "`severely_late_count`"
+                    },
+                    {
+                      "name": "paid_ratio",
+                      "expression": "`paid_ratio`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "customer_id",
+                    "displayName": "Customer"
+                  },
+                  {
+                    "fieldName": "customer_name",
+                    "displayName": "Name"
+                  },
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "state",
+                    "displayName": "State"
+                  },
+                  {
+                    "fieldName": "policy_count",
+                    "displayName": "Policies"
+                  },
+                  {
+                    "fieldName": "missed_payments_count",
+                    "displayName": "Missed"
+                  },
+                  {
+                    "fieldName": "severely_late_count",
+                    "displayName": "Severely late"
+                  },
+                  {
+                    "fieldName": "paid_ratio",
+                    "displayName": "Paid %",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Customers with missed payments (top 25)",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 7,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "region-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_policies",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "count(policy_id)",
+                      "expression": "COUNT(`policy_id`)"
+                    },
+                    {
+                      "name": "policy_status",
+                      "expression": "`policy_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "region",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "count(policy_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Policies"
+                },
+                "color": {
+                  "fieldName": "policy_status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Active",
+                        "color": "#99DDB4"
+                      },
+                      {
+                        "value": "Lapsed",
+                        "color": "#FF7E5C"
+                      },
+                      {
+                        "value": "Expired",
+                        "color": "#4E5185"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": "Policies by region and status",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 10,
+            "width": 5,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "reconciliation",
+      "displayName": "Reconciliation and data quality",
+      "layout": [
+        {
+          "widget": {
+            "name": "recon-header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Day-over-day reconciliation and data quality\n",
+                "\n",
+                "New, updated, corrected and rejected records per source file, source-to-target control totals, and the rows quarantined by hard data-quality rules."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "recon-daily",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_recon",
+                  "fields": [
+                    {
+                      "name": "batch_day",
+                      "expression": "`batch_day`"
+                    },
+                    {
+                      "name": "source_file",
+                      "expression": "`source_file`"
+                    },
+                    {
+                      "name": "rows_read",
+                      "expression": "`rows_read`"
+                    },
+                    {
+                      "name": "rows_valid",
+                      "expression": "`rows_valid`"
+                    },
+                    {
+                      "name": "rows_quarantined",
+                      "expression": "`rows_quarantined`"
+                    },
+                    {
+                      "name": "new_records",
+                      "expression": "`new_records`"
+                    },
+                    {
+                      "name": "updated_records",
+                      "expression": "`updated_records`"
+                    },
+                    {
+                      "name": "corrected_records",
+                      "expression": "`corrected_records`"
+                    },
+                    {
+                      "name": "unchanged_records",
+                      "expression": "`unchanged_records`"
+                    },
+                    {
+                      "name": "duplicate_records",
+                      "expression": "`duplicate_records`"
+                    },
+                    {
+                      "name": "payment_changes",
+                      "expression": "`payment_changes`"
+                    },
+                    {
+                      "name": "master_data_changes",
+                      "expression": "`master_data_changes`"
+                    },
+                    {
+                      "name": "accounted_for",
+                      "expression": "`accounted_for`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "batch_day",
+                    "displayName": "Batch"
+                  },
+                  {
+                    "fieldName": "source_file",
+                    "displayName": "File"
+                  },
+                  {
+                    "fieldName": "rows_read",
+                    "displayName": "Read"
+                  },
+                  {
+                    "fieldName": "rows_valid",
+                    "displayName": "Valid"
+                  },
+                  {
+                    "fieldName": "rows_quarantined",
+                    "displayName": "Quarantined"
+                  },
+                  {
+                    "fieldName": "new_records",
+                    "displayName": "New"
+                  },
+                  {
+                    "fieldName": "updated_records",
+                    "displayName": "Updated"
+                  },
+                  {
+                    "fieldName": "corrected_records",
+                    "displayName": "Corrected"
+                  },
+                  {
+                    "fieldName": "unchanged_records",
+                    "displayName": "Unchanged"
+                  },
+                  {
+                    "fieldName": "duplicate_records",
+                    "displayName": "Duplicates"
+                  },
+                  {
+                    "fieldName": "payment_changes",
+                    "displayName": "Payment changes"
+                  },
+                  {
+                    "fieldName": "master_data_changes",
+                    "displayName": "Master data changes"
+                  },
+                  {
+                    "fieldName": "accounted_for",
+                    "displayName": "All rows accounted for"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Reconciliation by batch day and file",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "control-totals",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_checks",
+                  "fields": [
+                    {
+                      "name": "check_name",
+                      "expression": "`check_name`"
+                    },
+                    {
+                      "name": "expected",
+                      "expression": "`expected`"
+                    },
+                    {
+                      "name": "actual",
+                      "expression": "`actual`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "check_name",
+                    "displayName": "Check"
+                  },
+                  {
+                    "fieldName": "expected",
+                    "displayName": "Expected"
+                  },
+                  {
+                    "fieldName": "actual",
+                    "displayName": "Actual"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "FAIL"
+                            },
+                            "operator": "=="
+                          },
+                          "backgroundColor": {
+                            "hex": "#FF7E5C"
+                          }
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "PASS"
+                            },
+                            "operator": "=="
+                          },
+                          "backgroundColor": {
+                            "hex": "#99DDB4"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Source-to-target control totals",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 7,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "quarantine",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_quarantine",
+                  "fields": [
+                    {
+                      "name": "batch_day",
+                      "expression": "`batch_day`"
+                    },
+                    {
+                      "name": "customer_id",
+                      "expression": "`customer_id`"
+                    },
+                    {
+                      "name": "policy_id",
+                      "expression": "`policy_id`"
+                    },
+                    {
+                      "name": "quarantine_reason",
+                      "expression": "`quarantine_reason`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "batch_day",
+                    "displayName": "Batch"
+                  },
+                  {
+                    "fieldName": "customer_id",
+                    "displayName": "Customer"
+                  },
+                  {
+                    "fieldName": "policy_id",
+                    "displayName": "Policy"
+                  },
+                  {
+                    "fieldName": "quarantine_reason",
+                    "displayName": "Reason"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Quarantined rows",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 7,
+            "width": 5,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "filters",
+      "displayName": "Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "f-region",
+            "queries": [
+              {
+                "name": "q_region",
+                "query": {
+                  "datasetName": "ds_policies",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "region",
+                    "queryName": "q_region",
+                    "displayName": "Region"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Region"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "f-type",
+            "queries": [
+              {
+                "name": "q_policy_type",
+                "query": {
+                  "datasetName": "ds_policies",
+                  "fields": [
+                    {
+                      "name": "policy_type",
+                      "expression": "`policy_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "policy_type",
+                    "queryName": "q_policy_type",
+                    "displayName": "Policy type"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Policy type"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "f-segment",
+            "queries": [
+              {
+                "name": "q_customer_segment",
+                "query": {
+                  "datasetName": "ds_policies",
+                  "fields": [
+                    {
+                      "name": "customer_segment",
+                      "expression": "`customer_segment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "customer_segment",
+                    "queryName": "q_customer_segment",
+                    "displayName": "Customer segment"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Customer segment"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "f-status",
+            "queries": [
+              {
+                "name": "q_policy_status",
+                "query": {
+                  "datasetName": "ds_policies",
+                  "fields": [
+                    {
+                      "name": "policy_status",
+                      "expression": "`policy_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "policy_status",
+                    "queryName": "q_policy_status",
+                    "displayName": "Policy status"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Policy status"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#FCFCFC",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "widgetBorderColor": {
+        "light": "#E3E8EE",
+        "dark": "#11171C"
+      },
+      "fontColor": {
+        "light": "#11171C",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#2272B4",
+        "#99DDB4",
+        "#FF7E5C",
+        "#4E5185",
+        "#FFA600",
+        "#DE5582",
+        "#1D425C"
+      ],
+      "widgetHeaderAlignment": "LEFT"
+    }
+  }
+}

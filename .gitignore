@@ -1,0 +1,18 @@
+# Databricks / bundle local state
+.databricks/
+.bundle/
+
+# Secrets and local config
+.env
+*.pem
+*.key
+.aws/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Local scratch
+*.log
+.DS_Store

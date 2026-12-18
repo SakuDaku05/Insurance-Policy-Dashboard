@@ -1,0 +1,20 @@
+resources:
+  pipelines:
+    insurance_dwh:
+      name: insurance-policy-dwh-${bundle.target}
+
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.ins.name}
+
+      root_path: ../src/pipelines/insurance
+      libraries:
+        - glob:
+            include: ../src/pipelines/insurance/transformations/**
+
+      serverless: true
+      channel: CURRENT
+      continuous: false
+
+      configuration:
+        source_path: ${var.source_path}
+        as_of_date: ${var.as_of_date}

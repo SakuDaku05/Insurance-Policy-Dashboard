@@ -1,0 +1,6 @@
+resources:
+  schemas:
+    ins:
+      catalog_name: ${var.catalog}
+      name: ${var.schema}
+      comment: Insurance policy warehouse (bronze, silver, gold, audit) - managed by the insurance-policy-dwh bundle

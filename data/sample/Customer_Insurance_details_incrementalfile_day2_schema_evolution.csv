@@ -1,0 +1,5 @@
+Customer ID,Customer Name,Customer_Segment,Maritial_Status,Gender,DOB,Effective_Start_Dt,Effective_End_Dt,Policy_Type_Id,Policy_Id,Premium_Amt,Policy_Start_Dt,Policy_End_Dt,Next_Premium_Dt,Actual_Premium_Paid_Dt,Country,Region,State or Province,City,Postal Code,Total_Policy_Amt,Premium_Amt_Paid_TillDate,Preferred_Channel
+2359,Doctor Annie Horne,Home Office,Married,Female,6-Feb-90,1/2/2007,,13579,13579_2359,5000,1/2/2007,12/28/2029,7/2/2010,7/5/2010,United States,South,Florida,Fort Myers,33917,500000,65000,Email
+9001,Mr. SCHEMA Tester,Corporate,Married,Male,6-Feb-93,1/2/2010,,13579,13579_9001,5000,1/2/2010,12/28/2032,4/2/2013,4/12/2013,USA,South,South Carolina,Rock Hill,29730,500000,60000,SMS
+9002,Mrs. evolution TEST,Corporate,Married,Male,6-Feb-93,1/2/2010,,13579,13579_9002,5000,1/2/2010,12/28/2032,4/2/2013,4/12/2013,USA,South,South Carolina,Rock Hill,29730,500000,60000,Phone
+9001,Mr. SCHEMA Tester,Corporate,Married,Male,6-Feb-93,1/2/2010,,13579,13579_9001,5000,1/2/2010,12/28/2032,4/2/2013,4/12/2013,USA,South,South Carolina,Rock Hill,29730,500000,60000,SMS

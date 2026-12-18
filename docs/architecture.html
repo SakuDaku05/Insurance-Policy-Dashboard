@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Insurance Policy Warehouse - Architecture</title>
+<meta name="claude:search" content="Architecture diagram of an insurance policy data warehouse pipeline on Databricks. Regional CSV files land in S3, an Auto Loader driven bronze, silver and gold medallion pipeline cleans and models them, and a dashboard serves the results. Drawn as a left-to-right layered flow with a reconciliation band. Also known as a medallion architecture or lakehouse data flow diagram.">
+<style>
+  :root { color-scheme: light dark; --fg:#1b2330; --muted:#5b6678; --bg:#ffffff; --card:#f5f7fa; --line:#d9dfe7; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e8ecf2; --muted:#9aa5b8; --bg:#12161d; --card:#1a2029; --line:#2c3543; } }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:28px 24px 48px; background:var(--bg); color:var(--fg); font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:1320px; margin:0 auto; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  figure { margin:0; }
+  figure svg { width:100%; height:auto; display:block; }
+  figcaption { color:var(--muted); font-size:13px; margin-top:8px; }
+  svg text { font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; fill:currentColor; }
+  .t-title { font-size:13px; font-weight:700; letter-spacing:.04em; }
+  .t-name  { font-size:11.5px; font-weight:600; }
+  .t-small { font-size:10.5px; opacity:.78; }
+  .t-arrow { font-size:10.5px; opacity:.85; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; margin-top:26px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card h3 { margin:0 0 6px; font-size:14px; }
+  .card p, .card li { margin:0; color:var(--muted); font-size:13.5px; }
+  .card ul { margin:0; padding-left:18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Insurance Policy Warehouse - Architecture</h1>
+  <p class="sub">Regional files in S3, incremental ingestion, a bronze / silver / gold pipeline on Databricks, and reconciliation built in.</p>
+
+  <figure>
+    <svg viewBox="0 0 1310 640" role="img" aria-label="Regional CSV files are uploaded to S3, announced by managed SQS file events, ingested by a Lakeflow job into bronze, cleansed into silver, modelled into gold, reconciled in an audit band, and served by a dashboard and Genie.">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+        </marker>
+      </defs>
+
+      <!-- SOURCES -->
+      <rect x="20" y="150" width="190" height="250" rx="10" fill="currentColor" fill-opacity=".04" stroke="currentColor" stroke-opacity=".5"/>
+      <text x="115" y="174" text-anchor="middle" class="t-title">SOURCE SYSTEMS</text>
+      <g class="srcbox">
+        <rect x="35" y="192" width="160" height="52" rx="6" fill="none" stroke="currentColor" stroke-opacity=".6"/>
+        <text x="115" y="214" text-anchor="middle" class="t-name">South region</text>
+        <text x="115" y="230" text-anchor="middle" class="t-small">CSV - day 0 snapshot</text>
+        <rect x="35" y="260" width="160" height="52" rx="6" fill="none" stroke="currentColor" stroke-opacity=".6"/>
+        <text x="115" y="282" text-anchor="middle" class="t-name">West region</text>
+        <text x="115" y="298" text-anchor="middle" class="t-small">CSV - day 0 snapshot</text>
+        <rect x="35" y="328" width="160" height="52" rx="6" fill="none" stroke="currentColor" stroke-opacity=".6"/>
+        <text x="115" y="350" text-anchor="middle" class="t-name">Incremental feed</text>
+        <text x="115" y="366" text-anchor="middle" class="t-small">CSV - day 1 delta</text>
+      </g>
+
+      <!-- upload arrow -->
+      <line x1="210" y1="275" x2="262" y2="275" stroke="currentColor" stroke-width="1.6" marker-end="url(#arrow)"/>
+      <text x="236" y="266" text-anchor="middle" class="t-arrow">upload</text>
+
+      <!-- S3 -->
+      <rect x="265" y="110" width="215" height="330" rx="10" fill="currentColor" fill-opacity=".04" stroke="currentColor" stroke-opacity=".5"/>
+      <text x="372" y="134" text-anchor="middle" class="t-title">AMAZON S3</text>
+      <text x="372" y="150" text-anchor="middle" class="t-small">s3://practice-set-1 (ap-south-1)</text>
+      <rect x="280" y="166" width="185" height="62" rx="6" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".6"/>
+      <text x="372" y="190" text-anchor="middle" class="t-name">RAW  day0/</text>
+      <text x="372" y="206" text-anchor="middle" class="t-small">South + West snapshots</text>
+      <rect x="280" y="240" width="185" height="62" rx="6" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".6"/>
+      <text x="372" y="264" text-anchor="middle" class="t-name">RAW  day1/</text>
+      <text x="372" y="280" text-anchor="middle" class="t-small">incremental file (new on arrival)</text>
+      <rect x="280" y="314" width="185" height="62" rx="6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-dasharray="5 4"/>
+      <text x="372" y="338" text-anchor="middle" class="t-name">ARCHIVE (optional)</text>
+      <text x="372" y="354" text-anchor="middle" class="t-small">cleanSource = MOVE after retention</text>
+      <text x="372" y="410" text-anchor="middle" class="t-small">Raw files are never modified</text>
+      <text x="372" y="426" text-anchor="middle" class="t-small">so any run can be replayed</text>
+
+      <!-- SQS -->
+      <rect x="505" y="150" width="140" height="64" rx="8" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".6"/>
+      <text x="575" y="176" text-anchor="middle" class="t-name">Managed SQS queue</text>
+      <text x="575" y="192" text-anchor="middle" class="t-small">UC file events</text>
+      <line x1="480" y1="182" x2="503" y2="182" stroke="currentColor" stroke-width="1.6" marker-end="url(#arrow)"/>
+      <text x="492" y="170" text-anchor="middle" class="t-arrow">new</text>
+      <text x="492" y="160" text-anchor="middle" class="t-arrow">file</text>
+
+      <!-- JOB -->
+      <rect x="505" y="285" width="140" height="120" rx="8" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".6"/>
+      <text x="575" y="310" text-anchor="middle" class="t-name">Lakeflow Job</text>
+      <text x="575" y="328" text-anchor="middle" class="t-small">file-arrival trigger</text>
+      <text x="575" y="343" text-anchor="middle" class="t-small">(paused by default)</text>
+      <text x="575" y="361" text-anchor="middle" class="t-small">serverless, STANDARD</text>
+      <text x="575" y="376" text-anchor="middle" class="t-small">retries + run history</text>
+      <line x1="575" y1="214" x2="575" y2="283" stroke="currentColor" stroke-width="1.6" marker-end="url(#arrow)"/>
+      <text x="583" y="252" class="t-arrow">trigger</text>
+
+      <!-- job -> pipeline -->
+      <line x1="645" y1="345" x2="676" y2="345" stroke="currentColor" stroke-width="1.6" marker-end="url(#arrow)"/>
+      <text x="661" y="335" text-anchor="middle" class="t-arrow">run</text>
+
+      <!-- DATABRICKS BOUNDARY -->
+      <rect x="680" y="96" width="470" height="450" rx="12" fill="none" stroke="currentColor" stroke-opacity=".7" stroke-dasharray="7 5"/>
+      <text x="915" y="120" text-anchor="middle" class="t-title">DATABRICKS - UNITY CATALOG</text>
+      <text x="915" y="136" text-anchor="middle" class="t-small">workspace.ins   -   Lakeflow Spark Declarative Pipeline (serverless)</text>
+
+      <!-- BRONZE -->
+      <rect x="694" y="156" width="112" height="226" rx="8" fill="#c2793a" fill-opacity=".14" stroke="#c2793a" stroke-width="1.5"/>
+      <text x="750" y="178" text-anchor="middle" class="t-title">BRONZE</text>
+      <text x="750" y="200" text-anchor="middle" class="t-name">bronze_customer</text>
+      <text x="750" y="214" text-anchor="middle" class="t-name">_insurance</text>
+      <text x="750" y="240" text-anchor="middle" class="t-small">Auto Loader</text>
+      <text x="750" y="254" text-anchor="middle" class="t-small">incremental only</text>
+      <text x="750" y="276" text-anchor="middle" class="t-small">all columns STRING</text>
+      <text x="750" y="298" text-anchor="middle" class="t-small">+ audit columns</text>
+      <text x="750" y="320" text-anchor="middle" class="t-small">schema evolution</text>
+      <text x="750" y="334" text-anchor="middle" class="t-small">+ _rescued_data</text>
+
+      <line x1="806" y1="269" x2="846" y2="269" stroke="currentColor" stroke-width="1.6" marker-end="url(#arrow)"/>
+      <text x="826" y="258" text-anchor="middle" class="t-arrow">cleanse</text>
+
+      <!-- SILVER -->
+      <rect x="848" y="156" width="140" height="226" rx="8" fill="#8d99ae" fill-opacity=".16" stroke="#8d99ae" stroke-width="1.5"/>
+      <text x="918" y="178" text-anchor="middle" class="t-title">SILVER</text>
+      <text x="918" y="200" text-anchor="middle" class="t-name">silver_standardized</text>
+      <text x="918" y="214" text-anchor="middle" class="t-small">typed, cleansed, DQ flags</text>
+      <text x="918" y="238" text-anchor="middle" class="t-name">silver_quarantine</text>
+      <text x="918" y="252" text-anchor="middle" class="t-small">rejected rows + reason</text>
+      <text x="918" y="276" text-anchor="middle" class="t-name">silver_customer_scd2</text>
+      <text x="918" y="290" text-anchor="middle" class="t-name">silver_policy_scd2</text>
+      <text x="918" y="306" text-anchor="middle" class="t-small">Auto CDC - SCD Type 2</text>
+      <text x="918" y="332" text-anchor="middle" class="t-small">dedupe, standardise,</text>
+      <text x="918" y="346" text-anchor="middle" class="t-small">expectations on every row</text>
+
+      <line x1="988" y1="269" x2="1026" y2="269" stroke="currentColor" stroke-width="1.6" marker-end="url(#arrow)"/>
+      <text x="1007" y="258" text-anchor="middle" class="t-arrow">model</text>
+
+      <!-- GOLD -->
+      <rect x="1028" y="156" width="108" height="226" rx="8" fill="#d9a520" fill-opacity=".16" stroke="#d9a520" stroke-width="1.5"/>
+      <text x="1082" y="178" text-anchor="middle" class="t-title">GOLD</text>
+      <text x="1082" y="200" text-anchor="middle" class="t-name">fact_policy</text>
+      <text x="1082" y="214" text-anchor="middle" class="t-name">_premium</text>
+      <text x="1082" y="230" text-anchor="middle" class="t-small">all KPIs</text>
+      <text x="1082" y="254" text-anchor="middle" class="t-name">dim_customer</text>
+      <text x="1082" y="270" text-anchor="middle" class="t-name">dim_policy</text>
+      <text x="1082" y="286" text-anchor="middle" class="t-name">dim_policy_type</text>
+      <text x="1082" y="302" text-anchor="middle" class="t-name">dim_location</text>
+      <text x="1082" y="318" text-anchor="middle" class="t-name">dim_date</text>
+      <text x="1082" y="342" text-anchor="middle" class="t-name">gold_customer</text>
+      <text x="1082" y="356" text-anchor="middle" class="t-name">_summary</text>
+
+      <!-- AUDIT BAND -->
+      <line x1="918" y1="382" x2="918" y2="406" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrow)"/>
+      <line x1="1082" y1="382" x2="1082" y2="406" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrow)"/>
+      <rect x="694" y="408" width="442" height="124" rx="8" fill="currentColor" fill-opacity=".05" stroke="currentColor" stroke-opacity=".6"/>
+      <text x="915" y="430" text-anchor="middle" class="t-title">RECONCILIATION AND DATA QUALITY</text>
+      <text x="915" y="452" text-anchor="middle" class="t-name">silver_change_log</text>
+      <text x="915" y="466" text-anchor="middle" class="t-small">every row: NEW / UPDATED / CORRECTED / UNCHANGED / DUPLICATE</text>
+      <text x="915" y="488" text-anchor="middle" class="t-name">gold_recon_daily  -  gold_recon_checks</text>
+      <text x="915" y="502" text-anchor="middle" class="t-small">day-over-day counts + 6 control totals; a FAIL stops the run</text>
+      <text x="915" y="522" text-anchor="middle" class="t-small">gold_dq_customer_conflicts: same customer ID, conflicting data</text>
+
+      <!-- to serving -->
+      <line x1="1136" y1="269" x2="1176" y2="269" stroke="currentColor" stroke-width="1.6" marker-end="url(#arrow)"/>
+      <text x="1156" y="258" text-anchor="middle" class="t-arrow">SQL</text>
+
+      <!-- SERVING -->
+      <rect x="1178" y="150" width="122" height="250" rx="10" fill="currentColor" fill-opacity=".04" stroke="currentColor" stroke-opacity=".5"/>
+      <text x="1239" y="174" text-anchor="middle" class="t-title">SERVING</text>
+      <rect x="1190" y="192" width="98" height="86" rx="6" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".6"/>
+      <text x="1239" y="218" text-anchor="middle" class="t-name">AI/BI</text>
+      <text x="1239" y="233" text-anchor="middle" class="t-name">Dashboard</text>
+      <text x="1239" y="253" text-anchor="middle" class="t-small">KPIs + recon page</text>
+      <rect x="1190" y="296" width="98" height="86" rx="6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-dasharray="5 4"/>
+      <text x="1239" y="326" text-anchor="middle" class="t-name">Genie space</text>
+      <text x="1239" y="344" text-anchor="middle" class="t-small">ask in plain</text>
+      <text x="1239" y="358" text-anchor="middle" class="t-small">English (planned)</text>
+
+      <!-- DEPLOY STRIP -->
+      <rect x="20" y="578" width="1280" height="40" rx="8" fill="currentColor" fill-opacity=".05" stroke="currentColor" stroke-opacity=".4"/>
+      <text x="660" y="603" text-anchor="middle" class="t-name">One bundle deploys it all: schema + pipeline + job + dashboard  -  dev (ins_dev) and prod (ins) targets  -  databricks bundle deploy</text>
+    </svg>
+    <figcaption>Left to right: files land in S3, new-file events trigger the job, the pipeline moves data through bronze, silver and gold inside Unity Catalog, reconciliation checks every layer, and the dashboard serves the gold tables. Dashed boxes are optional or planned.</figcaption>
+  </figure>
+
+  <section class="cards">
+    <div class="card">
+      <h3>Why S3 + Auto Loader</h3>
+      <p>Raw files stay untouched in S3. Auto Loader tracks which files it has read, so a new day-1 file is the only thing processed on the next run. New source columns are added automatically instead of breaking the load.</p>
+    </div>
+    <div class="card">
+      <h3>Why quarantine + SCD Type 2</h3>
+      <p>Bad rows are kept with a reason, not silently dropped, so counts always reconcile. Customer and policy changes become history rows, which lets the fact table join each policy to the customer as they were at the time.</p>
+    </div>
+    <div class="card">
+      <h3>How reconciliation works</h3>
+      <ul>
+        <li>Rows in = valid + quarantined + duplicates, per file and per day</li>
+        <li>Six source-to-target control totals must match</li>
+        <li>Any mismatch fails the pipeline update</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Assumptions to state out loud</h3>
+      <ul>
+        <li>A policy account is (customer_id, policy_id); Policy_Id alone repeats across customers</li>
+        <li>Policy type names are an assumed seed; the files only carry the ID</li>
+        <li>Business date comes from a parameter (default: today)</li>
+      </ul>
+    </div>
+  </section>
+</main>
+</body>
+</html>

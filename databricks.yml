@@ -1,0 +1,38 @@
+bundle:
+  name: insurance-policy-dwh
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog that holds the medallion schema
+    default: workspace
+  schema:
+    description: Schema for bronze, silver and gold tables
+    default: ins_dev
+  source_path:
+    description: Raw landing location. Auto Loader reads every day* folder below it.
+    default: s3://practice-set-1/day*
+  warehouse_id:
+    description: SQL warehouse that serves the dashboard
+    lookup:
+      warehouse: Serverless Starter Warehouse
+  as_of_date:
+    description: Business date used by gold KPIs. "current" means today; use YYYY-MM-DD to pin a date.
+    default: current
+
+targets:
+  dev:
+    default: true
+    workspace:
+      host: https://dbc-b3406662-dfc0.cloud.databricks.com
+    variables:
+      schema: ins_dev
+
+  prod:
+    workspace:
+      host: https://dbc-b3406662-dfc0.cloud.databricks.com
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      schema: ins

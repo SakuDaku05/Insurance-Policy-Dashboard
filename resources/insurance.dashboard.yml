@@ -1,0 +1,8 @@
+resources:
+  dashboards:
+    insurance_dashboard:
+      display_name: Insurance Policy Warehouse (${bundle.target})
+      file_path: ../src/dashboards/insurance.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.schema}
